@@ -1,0 +1,197 @@
+const express = require("express");
+const app = express();
+const PORT = 3000;
+
+app.use(express.json());
+
+let users = [
+    { id: 1, username: "admin", password: "admin123", role: "admin" },
+    { id: 2, username: "user", password: "user123", role: "user" }
+];
+
+let products = [
+    { id: 1, name: "Laptop", price: 50000 },
+    { id: 2, name: "Phone", price: 20000 },
+    { id: 3, name: "Headphones", price: 2000 }
+];
+
+let carts = {};
+let orders = [];
+
+// Login
+app.post("/login", (req, res) => {
+    const { username, password } = req.body;
+
+    const user = users.find(
+        u => u.username === username && u.password === password
+    );
+
+    if (!user) {
+        return res.status(401).json({ message: "Invalid credentials" });
+    }
+
+    res.json({
+        message: "Login successful",
+        userId: user.id,
+        role: user.role
+    });
+});
+
+// View Products
+app.get("/products", (req, res) => {
+    res.json(products);
+});
+
+// Add Product (Admin Only)
+app.post("/products", (req, res) => {
+    const { userId, name, price } = req.body;
+
+    const user = users.find(u => u.id === userId);
+
+    if (!user || user.role !== "admin") {
+        return res.status(403).json({ message: "Admin access required" });
+    }
+
+    const product = {
+        id: products.length + 1,
+        name,
+        price
+    };
+
+    products.push(product);
+
+    res.json({
+        message: "Product added",
+        product
+    });
+});
+
+// Add to Cart
+app.post("/cart/add", (req, res) => {
+    const { userId, productId, quantity } = req.body;
+
+    const product = products.find(p => p.id === productId);
+
+    if (!product) {
+        return res.status(404).json({ message: "Product not found" });
+    }
+
+    if (!carts[userId]) {
+        carts[userId] = [];
+    }
+
+    carts[userId].push({
+        productId,
+        quantity
+    });
+
+    res.json({ message: "Added to cart" });
+});
+
+// View Cart
+app.get("/cart/:userId", (req, res) => {
+    const userId = req.params.userId;
+
+    res.json(carts[userId] || []);
+});
+
+// Checkout
+app.post("/checkout", (req, res) => {
+    const { userId } = req.body;
+
+    const cart = carts[userId];
+
+    if (!cart || cart.length === 0) {
+        return res.status(400).json({ message: "Cart is empty" });
+    }
+
+    let total = 0;
+
+    cart.forEach(item => {
+        const product = products.find(
+            p => p.id === item.productId
+        );
+
+        total += product.price * item.quantity;
+    });
+
+    const order = {
+        orderId: orders.length + 1,
+        userId,
+        items: cart,
+        total,
+        status: "Placed"
+    };
+
+    orders.push(order);
+
+    carts[userId] = [];
+
+    res.json({
+        message: "Order placed successfully",
+        order
+    });
+});
+
+// View Orders
+app.get("/orders/:userId", (req, res) => {
+    const userId = parseInt(req.params.userId);
+
+    const userOrders = orders.filter(
+        o => o.userId === userId
+    );
+
+    res.json(userOrders);
+});
+
+// Update Order Status (Admin)
+app.put("/orders/status", (req, res) => {
+    const { userId, orderId, status } = req.body;
+
+    const user = users.find(u => u.id === userId);
+
+    if (!user || user.role !== "admin") {
+        return res.status(403).json({
+            message: "Admin access required"
+        });
+    }
+
+    const order = orders.find(
+        o => o.orderId === orderId
+    );
+
+    if (!order) {
+        return res.status(404).json({
+            message: "Order not found"
+        });
+    }
+
+    order.status = status;
+
+    res.json({
+        message: "Order updated",
+        order
+    });
+});
+
+// Home Page
+app.get("/", (req, res) => {
+    res.send(`
+        <h1>E-Commerce Web Application</h1>
+        <p>Available APIs:</p>
+        <ul>
+            <li>POST /login</li>
+            <li>GET /products</li>
+            <li>POST /products (Admin)</li>
+            <li>POST /cart/add</li>
+            <li>GET /cart/:userId</li>
+            <li>POST /checkout</li>
+            <li>GET /orders/:userId</li>
+            <li>PUT /orders/status (Admin)</li>
+        </ul>
+    `);
+});
+
+app.listen(PORT, () => {
+    console.log(`Server running at http://localhost:${PORT}`);
+});
